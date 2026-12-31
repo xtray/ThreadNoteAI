@@ -34,7 +34,7 @@ describe('AI streaming transport', () => {
 });
 
 describe('token-limit continuation', () => {
-    const config = { apiKeys: { openai: 'test', anthropic: 'test', google: 'test' }, customProviders: [] };
+    const config = { apiKeys: { minimax: 'test', openai: 'test', anthropic: 'test', google: 'test' }, customProviders: [] };
     const sse = (events: unknown[]) => new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join(''), {
         headers: { 'content-type': 'text/event-stream' },
     });
@@ -98,6 +98,29 @@ describe('token-limit continuation', () => {
         const updates = vi.fn();
         await expect(callAIStream('gpt-4o', [], config, updates)).rejects.toThrow('network failure');
         expect(updates).toHaveBeenLastCalledWith('first');
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('retries an empty M4 length stop with the same prompt and a larger budget', async () => {
+        const fetchMock = vi.fn()
+            .mockResolvedValueOnce(sse([{ choices: [{ delta: { reasoning_content: 'thinking' }, finish_reason: 'length' }] }]))
+            .mockResolvedValueOnce(sse([{ choices: [{ delta: { content: 'answer' }, finish_reason: 'stop' }] }]));
+        vi.stubGlobal('fetch', fetchMock);
+        const updates = vi.fn();
+        const messages = [{ id: '1', role: 'user' as const, content: 'hello', timestamp: 1 }];
+        expect(await callAIStream('MiniMax-M4', messages, config, updates)).toBe('answer');
+        const requests = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body));
+        expect(requests.map(body => body.max_tokens)).toEqual([16384, 32768]);
+        expect(requests[1].messages).toEqual([{ role: 'user', content: 'hello' }]);
+        expect(updates.mock.calls).toEqual([['answer']]);
+    });
+
+    it('limits M4 to one empty-response retry even for JSON responses', async () => {
+        const fetchMock = vi.fn(() => Promise.resolve(Response.json({
+            choices: [{ message: { content: null }, finish_reason: 'length' }],
+        })));
+        vi.stubGlobal('fetch', fetchMock);
+        await expect(callAIStream('MiniMax-M4', [], config, vi.fn())).rejects.toThrow('未返回正文');
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 

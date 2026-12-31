@@ -7,6 +7,7 @@ import {
     initializeMultiModelRound,
     Message,
     regenerateMessage,
+    resolveRoundTabModelId,
     sendMessage,
     setSessionLoading,
     stopGenerating,
@@ -163,13 +164,8 @@ const maybeMirrorPrimaryToCanonical = (options: {
 }) => {
     const latestState = getSagaStore().getState();
     const latestSession = latestState.sessions.sessions[options.sessionId];
-    const multiModel = latestSession?.multiModel;
-    if (!latestSession || !multiModel) return;
-    if (multiModel.activeRoundId !== options.roundId) return;
-    if (multiModel.primaryModelId !== options.modelId) return;
-
-    const canonicalAssistant = latestSession.messages.find((message) => message.id === options.assistantMessageId);
-    if (!canonicalAssistant) return;
+    const canonicalAssistant = latestSession?.messages.find((message) => message.id === options.assistantMessageId);
+    if (canonicalAssistant?.roundId !== options.roundId || canonicalAssistant.modelId !== options.modelId) return;
 
     getSagaStore().dispatch(updateMessage({
         sessionId: options.sessionId,
@@ -347,7 +343,16 @@ function* handleSendMessage(action: SendMessageAction) {
     const session = currentSession;
     const state = currentState;
     const isRootMultiModelSession = shouldUseRootMultiModelFlow(currentSession.parentId);
-    const resolvedModelIds = isRootMultiModelSession
+    const existingAssistant = isRootMultiModelSession && skipUserMessageAdd
+        ? session.messages.find(message => message.id === existingAssistantMessageId)
+        : undefined;
+    const existingRound = existingAssistant?.roundId
+        ? session.multiModel?.rounds[existingAssistant.roundId]
+        : undefined;
+    const targetModelId = existingRound
+        ? resolveRoundTabModelId(session.multiModel, existingRound, existingRound.id, existingAssistant?.modelId)
+        : existingAssistant?.modelId;
+    const resolvedModelIds = isRootMultiModelSession && !existingAssistant
         ? resolveRootSelectedModelIds({
             selectedModelIdsOverride: selectedModelIds,
             lastUsedSelectedModelIds: currentSession.multiModel?.lastUsedSelectedModelIds || [],
@@ -357,21 +362,25 @@ function* handleSendMessage(action: SendMessageAction) {
             primaryModelId: currentSession.multiModel?.primaryModelId,
             fallbackModelId: currentSession.modelId,
         })
-        : [currentSession.modelId];
+        : [targetModelId || session.modelId];
     const selectedRootModelIds = resolvedModelIds.length > 0
         ? resolvedModelIds
         : [currentSession.modelId];
     const rootPrimaryModelId = selectedRootModelIds[0];
     const assistantMessageId = existingAssistantMessageId || (Date.now() + 1).toString();
-    const roundId = isRootMultiModelSession ? `round-${Date.now()}-${assistantMessageId}` : undefined;
+    const roundId = isRootMultiModelSession
+        ? existingRound?.id ?? `round-${Date.now()}-${assistantMessageId}`
+        : undefined;
     if (skipUserMessageAdd && existingAssistantMessageId) {
-        yield put(updateMessage({
-            sessionId,
-            messageId: assistantMessageId,
-            content: '',
-            modelId: isRootMultiModelSession ? rootPrimaryModelId : session.modelId,
-            roundId,
-        }));
+        if (!existingRound || existingAssistant?.modelId === rootPrimaryModelId) {
+            yield put(updateMessage({
+                sessionId,
+                messageId: assistantMessageId,
+                content: '',
+                modelId: isRootMultiModelSession ? rootPrimaryModelId : session.modelId,
+                roundId,
+            }));
+        }
     } else {
         yield put(addMessage({
             sessionId,
@@ -453,12 +462,14 @@ function* handleSendMessage(action: SendMessageAction) {
         const primaryModelId = rootPrimaryModelId;
         if (!roundId) return;
 
-        yield put(initializeMultiModelRound({
-            sessionId,
-            roundId,
-            selectedModelIds: selectedRootModelIds,
-            primaryModelId,
-        }));
+        if (!existingRound) {
+            yield put(initializeMultiModelRound({
+                sessionId,
+                roundId,
+                selectedModelIds: selectedRootModelIds,
+                primaryModelId,
+            }));
+        }
 
         yield all(selectedRootModelIds.map((modelId) =>
             call(streamRootModelReply, {

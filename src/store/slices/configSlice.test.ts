@@ -64,16 +64,12 @@ describe('configSlice multi-model settings', () => {
         expect(state.mainModelId).toBe(DEFAULT_MODEL_ID);
     });
 
-    it('includes MiniMax M3 as the default built-in model', async () => {
-        await loadConfigSlice();
-
-        expect(DEFAULT_MODEL_ID).toBe('MiniMax-M3');
-        expect(AVAILABLE_MODELS).toContainEqual({
-            id: 'MiniMax-M3',
-            providerId: 'minimax',
-            name: 'MiniMax-M3',
-            displayName: 'MiniMax M3',
-        });
+    it('offers only MiniMax M4 and M3.1 Flash, defaulting to M4', () => {
+        expect(DEFAULT_MODEL_ID).toBe('MiniMax-M4');
+        expect(AVAILABLE_MODELS.filter(model => model.providerId === 'minimax')).toEqual([
+            { id: 'MiniMax-M4', providerId: 'minimax', name: 'MiniMax-M4', displayName: 'MiniMax M4' },
+            { id: 'MiniMax-M3.1-Flash', providerId: 'minimax', name: 'MiniMax-M3.1-Flash', displayName: 'MiniMax M3.1 Flash' },
+        ]);
     });
 
     it('sanitizes saved values for max/default main models', async () => {

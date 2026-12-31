@@ -6,8 +6,7 @@ import {
     ChatSession,
     createSession,
     Message,
-    MultiModelRound,
-    MultiModelSessionState,
+    resolveRoundTabModelId,
     setMultiModelActiveTab,
     setMultiModelPrimaryModel,
     setSessionMultiReplyEnabled,
@@ -58,22 +57,7 @@ export const shouldPromptForSlot1MainModel = (options: {
     && options.isMultiReplyEnabled
     && uniqueNonEmptyModelIds(options.selectedModelIds).length === 0;
 
-export const resolveRoundTabModelId = (
-    multiModel: MultiModelSessionState | undefined,
-    round: MultiModelRound | null | undefined,
-    roundId: string,
-    fallbackModelId?: string | null,
-) => {
-    if (!round) return fallbackModelId || null;
-    const roundTabModelId = multiModel?.roundActiveTabModelIds?.[roundId];
-    if (roundTabModelId && round.modelOrder.includes(roundTabModelId)) {
-        return roundTabModelId;
-    }
-    if (fallbackModelId && round.modelOrder.includes(fallbackModelId)) {
-        return fallbackModelId;
-    }
-    return round.modelOrder[0] || null;
-};
+export { resolveRoundTabModelId };
 
 export const projectRootSessionMessagesByRoundTabs = (session: ChatSession | null): Message[] => {
     if (!session) return [];

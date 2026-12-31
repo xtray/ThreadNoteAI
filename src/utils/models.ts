@@ -14,7 +14,7 @@ export interface Model {
     displayName: string;
 }
 
-export const DEFAULT_MODEL_ID = 'MiniMax-M3';
+export const DEFAULT_MODEL_ID = 'MiniMax-M4';
 
 // ─── Providers ───────────────────────────────────────────────
 export const SUPPORTED_PROVIDERS: ModelProvider[] = [
@@ -71,9 +71,8 @@ export const SUPPORTED_PROVIDERS: ModelProvider[] = [
 // ─── Models ──────────────────────────────────────────────────
 export const AVAILABLE_MODELS: Model[] = [
     // MiniMax
-    { id: 'MiniMax-M3', providerId: 'minimax', name: 'MiniMax-M3', displayName: 'MiniMax M3' },
-    { id: 'MiniMax-M2.5', providerId: 'minimax', name: 'MiniMax-M2.5', displayName: 'MiniMax M2.5' },
-    { id: 'MiniMax-M2.5-highspeed', providerId: 'minimax', name: 'MiniMax-M2.5-highspeed', displayName: 'MiniMax M2.5 (Fast)' },
+    { id: 'MiniMax-M4', providerId: 'minimax', name: 'MiniMax-M4', displayName: 'MiniMax M4' },
+    { id: 'MiniMax-M3.1-Flash', providerId: 'minimax', name: 'MiniMax-M3.1-Flash', displayName: 'MiniMax M3.1 Flash' },
 
     // Zhipu GLM
     { id: 'glm-4-plus', providerId: 'zhipu', name: 'glm-4-plus', displayName: 'GLM-4 Plus' },

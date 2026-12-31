@@ -368,6 +368,8 @@ const resolveChatRequest = (
     };
 };
 
+const outputTokenLimit = (modelId: string) => modelId === 'MiniMax-M4' ? 16384 : 4096;
+
 /**
  * Calls an AI model endpoint.
  * Uses the Vite dev-server proxy to bypass CORS.
@@ -425,7 +427,7 @@ export const callAI = async (
         model: resolved.modelName,
         messages: messages.map((m) => ({ role: m.role, content: m.content })),
         temperature: 0.7,
-        max_tokens: 4096,
+        max_tokens: outputTokenLimit(modelId),
     };
     if (resolved.customBaseUrl && isDevWebRuntime()) {
         payload._threadnoteBaseUrl = resolved.customBaseUrl;
@@ -445,6 +447,7 @@ const callAIStreamOnce = async (
     messages: Message[],
     config: Pick<ConfigState, 'apiKeys' | 'customProviders'>,
     onContent: (content: string) => void,
+    maxTokens: number,
     signal?: AbortSignal,
 ): Promise<{ content: string; limited: boolean }> => {
     const resolved = resolveChatRequest(modelId, config);
@@ -496,7 +499,7 @@ const callAIStreamOnce = async (
             model: resolved.modelName,
             messages: messages.map((m) => ({ role: m.role, content: m.content })),
             temperature: 0.7,
-            max_tokens: 4096,
+            max_tokens: maxTokens,
             stream: true,
         };
         if (resolved.customBaseUrl && isDevWebRuntime()) {
@@ -604,15 +607,23 @@ export const callAIStream = async (
 ): Promise<string> => {
     let full = '';
     let requestMessages = messages;
-    for (let continuation = 0; ; continuation++) {
+    let maxTokens = outputTokenLimit(modelId);
+    let continuation = 0;
+    while (true) {
         if (signal?.aborted) throw makeAbortError();
         const prefix = full;
         const result = await callAIStreamOnce(
             modelId, requestMessages, config,
-            (content) => onContent(prefix + content), signal,
+            (content) => onContent(prefix + content), maxTokens, signal,
         );
-        full += result.content;
         if (signal?.aborted) throw makeAbortError();
+        // M4 can exhaust the budget before emitting text. Retry the same turn once,
+        // keeping the larger budget for any subsequent continuations.
+        if (modelId === 'MiniMax-M4' && maxTokens < 32768 && result.limited && !result.content.trim()) {
+            maxTokens = 32768;
+            continue;
+        }
+        full += result.content;
         if (!result.limited) return full;
         if (!result.content.trim()) {
             throw new Error('模型达到输出上限但未返回正文，无法自动续写。');
@@ -620,6 +631,7 @@ export const callAIStream = async (
         if (continuation >= 32) {
             throw new Error('已达到自动续写次数上限，回答可能尚未完成。');
         }
+        continuation++;
         const timestamp = Date.now();
         requestMessages = [
             ...messages,

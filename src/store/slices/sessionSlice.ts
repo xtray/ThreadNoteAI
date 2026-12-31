@@ -40,6 +40,23 @@ export interface MultiModelSessionState {
     lastUsedSelectedModelIds: string[];
 }
 
+export const resolveRoundTabModelId = (
+    multiModel: MultiModelSessionState | undefined,
+    round: MultiModelRound | null | undefined,
+    roundId: string,
+    fallbackModelId?: string | null,
+) => {
+    if (!round) return fallbackModelId || null;
+    const roundTabModelId = multiModel?.roundActiveTabModelIds?.[roundId];
+    if (roundTabModelId && round.modelOrder.includes(roundTabModelId)) {
+        return roundTabModelId;
+    }
+    if (fallbackModelId && round.modelOrder.includes(fallbackModelId)) {
+        return fallbackModelId;
+    }
+    return round.modelOrder[0] || null;
+};
+
 export interface ChatSession {
     id: string;
     parentId: string | null;
